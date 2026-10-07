@@ -48,6 +48,7 @@ What calls it: `server.ts`.
 What it calls: `src/lib/realtime/socketAuth.ts`, `src/repositories/workspaceRepository.ts`, and `src/services/presenceService.ts`.
 What would break or become insecure if this file were wrong: Any authenticated user could subscribe to arbitrary workspace rooms.
 What a junior engineer would likely miswrite here: Joining rooms on client-supplied workspace IDs without server verification.
+Current gap: workspace is the only room granularity, so private-channel events and typing indicators reach every workspace member (lines 93-117, 143-150).
 
 `src/hooks/useWorkspaceRealtime.ts`
 What it does: Reconciles websocket delivery with REST-based replay after reconnect.
@@ -55,3 +56,18 @@ What calls it: `src/components/layout/workspace-shell.tsx`.
 What it calls: `src/lib/realtime/events.ts` and `/api/workspaces/[workspaceId]/sync`.
 What would break or become insecure if this file were wrong: Users would miss messages after reconnect or see stale unread state.
 What a junior engineer would likely miswrite here: Trusting a dropped websocket connection to recover itself without replay.
+
+## Load-bearing lines (quick index)
+
+| File | Line(s) | Why |
+|---|---|---|
+| `src/lib/tenancy/workspaceContext.ts` | 14-22 | The tenant gate for every REST route |
+| `src/lib/permissions/policy.ts` | 27-31 | Private channels: membership or OWNER/ADMIN |
+| `src/services/messageService.ts` | 100-102 | One-level threads |
+| `src/services/messageService.ts` | 172-185 | Notifications only to people who can see the channel |
+| `src/services/messageService.ts` | 242-248 | Publish only after commit |
+| `src/repositories/syncRepository.ts` | 37-39 | Strictly forward cursor (`gt`) |
+| `src/lib/realtime/socketServer.ts` | 40-42 | Room join requires workspace membership |
+
+**Exercise — Goal:** rank by blast radius. **Check:** order the rows by what would leak if each line were removed, and
+justify the top entry in one sentence.

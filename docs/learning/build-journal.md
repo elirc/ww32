@@ -112,3 +112,23 @@ Reviewer focus:
 `prisma/seed.ts` — verify sample data respects the same permission model as production code.
 `docs/architecture/request-lifecycle.md` — verify the documented paths match real files and functions.
 What a junior reviewer might approve without questioning: Docs that describe generic patterns but do not name the actual files that enforce them.
+
+### Later addition — postChannelMessage lab
+Purpose in one sentence: execute the real posting service against recording adapters to pin its call order and filters.
+Files: `tests/message-post-runtime.test.mjs`, `tests/helpers/load-typescript.mjs`, `astraupskill/`. No production change.
+
+## Retrospective: did the reviewer focus hold?
+
+- **Slice 2, "verify the transaction boundary wraps message write, notifications, attachments, audit, and sync."** Holds
+  (`src/services/messageService.ts:83-240`); channel access sits just outside it.
+- **Slice 2, "publishing realtime events before the transaction commits."** Avoided (lines 242-248).
+- **Slice 3, "verify room subscription checks membership against the requested workspace."** Holds
+  (`socketServer.ts:34-42`). What the focus missed: the room is workspace-wide, so private-channel activity and typing
+  indicators fan out to everyone in it.
+- **Decision "Multi-Tenancy Shape" — "every tenant-owned query must still carry the tenant predicate."** Holds for the
+  sync stream, but the tenant predicate is not the only one needed: channel visibility is a second boundary that the
+  stream ignores.
+
+**Exercise — Goal:** write a decision record. **Check:** draft "How should realtime fan-out respect private channels?" with
+options (per-channel rooms, server-side filtering per socket, metadata-free events) and one con each grounded in
+`socketServer.ts`.

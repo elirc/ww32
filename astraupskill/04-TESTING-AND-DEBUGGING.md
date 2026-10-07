@@ -1,7 +1,35 @@
 # Diagnose the first incorrect boundary
 
-Run `node --experimental-vm-modules --test tests/message-post-runtime.test.mjs` from the project directory. Each case creates its own fixture. The transaction adapter records tx-done only after the callback resolves; an injected audit exception therefore prevents both that marker and publish. It does not simulate database rollback.
+## Harnesses
 
-If guest refusal records a channel lookup, inspect policy ordering. If a foreign-channel parent reaches create, inspect the parent channel comparison. If a duplicate thread notification appears, compare mention deduplication with the thread-author condition. If an invisible member is notified, inspect the user-id to membership-id filtering step before altering the expected result.
+| Harness | Files | Command |
+|---|---|---|
+| Vitest | `tests/services/channelService.permissions.test.ts`, `tests/services/messageService.transition.test.ts`, `tests/repositories/messageRepository.isolation.test.ts`, `tests/validation/messageSchemas.test.ts` | `npm test` |
+| `node:test` VM lab | `tests/message-post-runtime.test.mjs` | `node --experimental-vm-modules --test tests/message-post-runtime.test.mjs` |
 
-A missing property after tx-done usually means the adapter returned an incomplete contract. Read the production consumer first: syncEvent.id is required for the cursor. Do not patch production to accommodate an unrealistic test double. Likewise, the real errors carry status, so assertions inspect that field rather than introducing a different fake error shape. For a database follow-up, fail audit insertion and inspect persisted message, reply count and sync rows from another connection; a rejected callback alone cannot prove those rows rolled back.
+The lab resolves the project root with `path.resolve('.')` (line 10), so it must be run **from the project
+directory**; run from anywhere else it will look for `src/services/messageService.ts` in the wrong place.
+
+## Diagnosis ladder
+
+- Guest refusal records a `channel` call: the policy check moved after access (`messageService.ts:77-81`).
+- A foreign-channel parent reaches `create`: the `parentMessage.channelId !== channel.id` comparison (line 95)
+  was weakened.
+- A duplicate `THREAD_REPLY` appears: compare the condition at lines 136-140 with the mention list.
+- An invisible member is notified: inspect the user-id to membership-id mapping (lines 172-176) before changing
+  the expectation.
+- A property is missing after `tx-done`: the adapter returned an incomplete contract; the service needs
+  `syncEvent.id` for the cursor. Fix the double, not production.
+
+Errors in the VM realm carry `status`, so assertions inspect `e.status` instead of `instanceof`.
+
+## Database-level follow-up
+
+Fail the audit insert against a real database and check, from a second connection, that no message, no
+notification, no sync row and no reply-count change persisted. A rejected callback in the lab cannot prove that.
+
+## Gaps across both harnesses
+
+- No test exercises `markChannelRead` (which can move a read cursor backwards, see the review).
+- No test covers the socket gateway or the sync endpoint's visibility.
+- No test covers concurrent replies to the same root.

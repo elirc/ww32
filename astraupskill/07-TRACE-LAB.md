@@ -1,13 +1,40 @@
 # Trace worksheet
 
-Create columns for step, input ids, transaction client, return object and externally visible effect. Populate the successful root trace using the runtime call array. The channel access step is outside tx; create through audit share the supplied client; publish occurs after tx-done. The returned message and returned sync event serve different consumers.
+Create columns: step, input ids, transaction client, return object, externally visible effect. Fill the
+successful root trace from the lab's call array: channel access is outside `tx`; create through audit share the
+supplied client; publish happens after `tx-done`. The returned message and the returned sync event serve different
+consumers (HTTP response vs realtime cursor).
+
+## Table A — lab scenarios
 
 | Scenario | Last relevant boundary | Later operations absent |
 |---|---|---|
-| Guest | real role guard | channel and tx |
-| Access adapter failure | channel | tx and writes |
-| Invalid thread parent | parent lookup | increment and create |
-| Audit failure | audit attempt | tx-done and publish |
-| Successful root | publish | none in this flow |
+| Guest | real role guard (`messageService.ts:77`) | channel and tx |
+| Access adapter failure | channel (81) | tx and writes |
+| Invalid thread parent | parent lookup (87-102) | increment and create |
+| Audit failure | audit attempt (224) | tx-done and publish |
+| Successful root | publish (242) | none |
 
-For the private case, annotate how workspace user ids become a valid membership-id set. For attachments, annotate the difference between requested ids and returned owned ids. Compare your worksheet with [the source test](../tests/message-post-runtime.test.mjs), then label each conclusion as actual service execution, adapter observation or unexecuted provider guarantee. This exercise makes partial failures visible without pretending the fixture is a database. Extend it later with a genuine transaction trace and realtime reconnect experiment.
+## Table B — notification eligibility (private channel, from code)
+
+| Candidate | In workspace | Channel member | Role | Notified? |
+|---|---|---|---|---|
+| peer (u2) | yes | yes | MEMBER | yes |
+| outsider (u3) | yes | no | MEMBER | no |
+| an admin, not a channel member | yes | no | ADMIN | yes (lines 152-154) |
+| self | yes | yes | — | no (126-128) |
+
+## Table C — who sees the sync event (from code)
+
+| Viewer | Notification | Socket `syncEvent` | `GET /sync` |
+|---|---|---|---|
+| private-channel member | if mentioned | yes | yes |
+| workspace member, not in channel | no | **yes** | **yes** |
+| user of another workspace | no | no (room per workspace) | no (`requireWorkspaceContext`) |
+
+Tables B and C are derived from code; only Table A is exercised by the lab.
+
+## Exercise
+
+**Goal:** Label each conclusion. **Check:** mark every row of Tables A-C as "actual service execution", "adapter
+observation" or "unexecuted provider guarantee". Table C's rows are all "derived from code, unexecuted".

@@ -1,12 +1,25 @@
 # Prediction and design exercises
 
-Complete these before reading the solutions. Write a call sequence and expected payload for each; include the first call that must be absent on refusal.
+For each, write a call sequence and expected payload; include the first call that must be absent on refusal.
 
-1. A MEMBER posts ` Hello ` without a parent or attachments. Predict both stored text fields and the identifier used as realtime cursor.
-2. A GUEST submits the same request. Predict the status and whether channel access or transaction creation occurs.
-3. A MEMBER replies to a missing parent, a parent in another channel, and a reply rather than a root. Compare the three failures and any counter writes.
-4. In a private thread, mention the visible author twice, yourself once and an invisible member once. Predict recipients and notification types.
-5. Supply attachment ids owned and foreign, while the pending lookup returns only owned. Write its scope arguments and the eventual association list.
-6. Inject an audit failure. Mark attempted operations, transaction completion and realtime publication separately.
-
-For the design challenge, propose a durable replay mechanism after realtime publication fails. Explain how a client cursor and persisted sync event could cooperate, then identify the integration tests needed before claiming reliable delivery.
+1. **Goal:** stored text. A MEMBER posts ` Hello ` with no parent or attachments.
+   **Check:** you give both stored fields and the cursor value used for realtime (lab line 27-28).
+2. **Goal:** guest refusal. A GUEST posts the same.
+   **Check:** you state the status and that neither `channel` nor `tx` is recorded.
+3. **Goal:** parent validation. Reply to a missing parent, a parent in another channel, and a reply.
+   **Check:** you give 404, 404, 409 and state that `increment` and `create` never run.
+4. **Goal:** recipient filtering. In a private thread, mention the visible author twice, yourself once and an
+   invisible member once. **Check:** you list exactly one notification and its type.
+5. **Goal:** attachment scope. Ask for `owned` and `foreign`; the lookup returns only `owned`.
+   **Check:** you write the lookup arguments and the attach list, and note what the client is told about `foreign`
+   (nothing — no error is raised).
+6. **Goal:** failure ordering. Inject an audit failure. **Check:** you mark attempted calls, `tx-done` and
+   `publish` separately.
+7. **Goal:** event-stream visibility. Member D is not in private channel P. Someone posts in P.
+   **Check:** using `socketServer.ts:143-150` and `syncRepository.ts:29-46`, say what D's socket receives and what
+   D's next sync call returns.
+8. **Goal:** read cursor. Call `markChannelRead` with `lastReadEventId: 50`, then with `10`.
+   **Check:** using `messageRepository.ts` `upsertChannelReadState`, state the stored value afterwards.
+9. **Design.** Propose a durable replay mechanism for when realtime publication fails or the client is on another
+   instance. Explain how the client cursor and the `SyncEvent` table cooperate, and list the integration tests you
+   would need before claiming reliable delivery.

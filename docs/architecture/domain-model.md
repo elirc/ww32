@@ -76,3 +76,23 @@ Primary service owner: `src/services/syncService.ts` via `syncWorkspace()`
 `AuditLog`
 Schema/model: `prisma/schema.prisma` (`model AuditLog`)
 Primary service owner: `src/services/channelService.ts` and `src/services/messageService.ts`
+
+## Two identities per person
+
+`User` is global; `WorkspaceMembership` is per workspace and carries the role. Mentions (`@[<membershipId>]`,
+`src/services/messageService.ts:23`) and notifications use membership ids; channel memberships and the visibility set in
+`postChannelMessage` use user ids (lines 147-176). Converting between the two is where recipient-filtering bugs hide.
+
+## Threads
+
+A thread is one level deep: a reply's `parentMessageId` must point at a root (`messageService.ts:100-102`), and the
+root's `threadReplyCount` is incremented in the same transaction as the reply (105-111).
+
+## SyncEvent
+
+A workspace-scoped, monotonically increasing id stream used as the reconnect cursor (`syncRepository.ts:29-46`). Every
+membership in the workspace can read every event, regardless of channel visibility.
+
+**Exercise — Goal:** connect identities. **Check:** given a mention `@[cm…]`, name the table whose id it is
+(`WorkspaceMembership`) and the field used to decide whether that person can see a private channel (`userId` via
+channel memberships).

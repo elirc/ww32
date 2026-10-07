@@ -14,4 +14,27 @@ Multi-tenancy applies here because the product is workspace-based. Tenant isolat
 
 Websocket auth follows the same rules as REST instead of becoming a bypass path. `src/lib/realtime/socketAuth.ts` parses the `ww_session` cookie and calls `readAppSessionFromToken()` in `src/lib/auth/session.ts`. `src/lib/realtime/socketServer.ts` then resolves workspace membership with `workspaceRepository.findMembershipByWorkspaceAndUser()` before joining a socket to a workspace room.
 
+## Line-level details
+
+- Session tokens are 32 random bytes (`src/lib/auth/session.ts:33`); only the SHA-256 hash is stored (34); the cookie is
+  `httpOnly`, `sameSite: "lax"`, `secure` in production, 7-day expiry (14-15, 44-50). `readAppSessionFromToken`
+  (71-95) looks up the active session by hash.
+- `requireWorkspaceContext` returns 403 `AuthorizationError` for non-members (`workspaceContext.ts:20-22`), so a
+  guessed workspace id is distinguishable from a missing one (404 at 24-26 only when the membership row exists but
+  the workspace does not).
+- `canAccessChannel` (`policy.ts:21-32`): public channels are open to every workspace member including guests;
+  private channels require a channel membership **or** OWNER/ADMIN. Search mirrors that: OWNER/ADMIN see every
+  channel (`channelRepository.ts:61-63`).
+
+## Where the websocket layer is weaker than REST
+
+- Workspace rooms receive every event, including private-channel metadata (`socketServer.ts:143-150`).
+- `typing:update` takes a client-supplied `channelId` and broadcasts it without a channel check (`socketServer.ts:93-117`).
+- Room membership is checked once at subscribe time; removing a member does not remove their socket from the room.
+- CORS is `origin: true, credentials: true` (`socketServer.ts:66-69`).
+
+**Exercise — Goal:** compare REST and socket authorization. **Check:** for a workspace member who is not in private
+channel P, state what `GET .../channels/P/messages` returns (403 from `channelService.requireChannelAccess`) and what
+their socket receives when someone posts in P (a `syncEvent` with P's id).
+
 If you wanted to add a higher-order platform tenant later, the least-invasive path would be to add a `platformTenantId` above `Workspace` in `prisma/schema.prisma`, extend `requireWorkspaceContext()` in `src/lib/tenancy/workspaceContext.ts`, and teach repositories to accept both tenant scopes. The current design is already service/repository-based, so that change would not require rewriting React components.

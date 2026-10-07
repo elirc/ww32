@@ -77,3 +77,20 @@
 **What to look for:** The shell composes hooks and passes events; it does not decide who is allowed to do what.
 **What to trace:** Called by both workspace pages; calls the message, notification, and realtime hooks plus `src/components/chat/*`.
 **What a junior would likely miss:** State-heavy UI is not an excuse to move authorization or workflow logic into React components.
+
+## Checkpoints
+
+- **After Step 3.** **Goal:** status codes. **Check:** state what a logged-in non-member gets for a workspace route (403,
+  `workspaceContext.ts:20-22`).
+- **After Step 4.** **Goal:** admin access. **Check:** say whether a workspace ADMIN who is not a channel member can open a
+  private channel (yes, `policy.ts:31`).
+- **After Step 8.** **Goal:** the transaction boundary. **Check:** list the two things in `postChannelMessage` that run
+  outside the transaction (channel access at line 81, publish at 242-248).
+- **After Step 10.** **Goal:** read fan-out critically. **Check:** explain why a member outside private channel P still
+  receives P's `MESSAGE_CREATED` event (room per workspace, line 144).
+
+## Optional Step 14 — `tests/message-post-runtime.test.mjs`
+
+**Why read this:** It runs the real `postChannelMessage` with recording adapters.
+**What to look for:** The call-order assertion at line 26 and the private-mention fixture at 39-44.
+**What a junior would likely miss:** The lab must be run from the project directory (`path.resolve('.')`, line 10).

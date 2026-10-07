@@ -62,3 +62,24 @@
 6. `src/repositories/workspaceRepository.ts` — `findMembershipByWorkspaceAndUser()` verifies the user belongs to the requested workspace
 7. `src/services/presenceService.ts` — `setPresence()` records the member as online
 8. Socket joins `workspace:[workspaceId]` only after authorization succeeds
+9. From then on, every bus event for that workspace — including private-channel `MESSAGE_CREATED` and
+   `READ_STATE_UPDATED` events — is emitted to the socket (`src/lib/realtime/socketServer.ts:143-150`).
+
+## Corrections to the happy path
+
+- Steps 3 and 4 run in the opposite order: `requireWorkspaceContext()` is called before the body is parsed
+  (`.../messages/route.ts:34-36`).
+- Step 6 (channel access) runs before the transaction; steps 7-9 and the attachment and audit writes run inside one
+  transaction (`src/services/messageService.ts:83-240`); step 10 runs after it commits.
+
+## Flow: Typing indicator
+
+1. Client emits `typing:update` with `{ workspaceId, channelId, isTyping }`.
+2. `socketServer.ts:96-100` — ignored unless the socket subscribed to that workspace.
+3. `presenceService.setTyping()` records it.
+4. `socketServer.ts:112-115` — broadcast to the whole workspace room.
+
+No step checks that the user can access `channelId`.
+
+**Exercise — Goal:** compare with REST. **Check:** name the REST function that would have rejected the same channel id
+(`channelService.requireChannelAccess`) and where you would call it in the socket handler.

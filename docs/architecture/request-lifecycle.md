@@ -34,3 +34,26 @@ Request: Guest tries to create a channel and gets rejected
 4. `src/lib/errors.ts` — `AuthorizationError` is thrown with status `403`
 5. `src/lib/routeHandler.ts` — `handleRouteError()` converts that domain error into a JSON HTTP response
 6. Returns `403` with `{ error: { message } }`
+
+## Corrections
+
+- **Post message, steps 1-4.** The route resolves workspace context **before** parsing the body
+  (`.../messages/route.ts:34-36`). Inside the service the guest check (`messageService.ts:77`) and channel access (81)
+  run **before** the transaction (83); attachments are bound (203-222) after notifications (178-187) and the sync event
+  (189-201); audit (224-237) is last; the realtime publish (242-248) runs after commit and is missing from the list.
+- **Search, step 4.** `listAccessibleChannels()` also returns every private channel for OWNER and ADMIN
+  (`src/repositories/channelRepository.ts:61-63`), matching `canAccessChannel()`.
+- **Reconnect, step 4.** The event read is scoped to the workspace only; it is not filtered by channel access.
+
+## Request: Mark a channel read
+
+1. `.../messages/route.ts:48-` — `PATCH()` resolves context, parses `updateReadStateSchema`.
+2. `messageService.markChannelRead()` (`src/services/messageService.ts:253-295`) — channel access check, then a
+   transaction that upserts the read state and appends `READ_STATE_UPDATED`.
+3. `messageRepository.upsertChannelReadState()` — overwrites `lastReadEventId` with whatever the client sent; it can
+   move backwards.
+4. Publish after commit; returns the read state.
+
+**Exercise — Goal:** predict an unread regression. **Check:** after marking read at event 50, a stale tab sends 10;
+predict the stored value (10) and name the line to change (the `update` branch of `upsertChannelReadState`) to keep the
+maximum instead.

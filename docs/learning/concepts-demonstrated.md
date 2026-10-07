@@ -49,3 +49,16 @@ Risk if wrong: Cross-workspace data leaks become possible through read, search, 
 Where to look: `src/services/syncService.ts` — `syncWorkspace()` returns cursor-based durable replay data.
 Also see: `src/hooks/useWorkspaceRealtime.ts` for the client-side reconnect flow and `src/repositories/syncRepository.ts` for event persistence.
 Risk if wrong: Users miss messages or unread state after reconnects and think the system is unreliable.
+Gap in this clone: the stream is workspace-wide, so it also replays private-channel events to members who cannot open
+those channels (`src/repositories/syncRepository.ts:29-46`).
+
+## Visibility-filtered notifications
+Where to look: `src/services/messageService.ts` — lines 147-187 compute who can see the channel and drop notifications
+for everyone else.
+Also see: `tests/message-post-runtime.test.mjs:39-44` for a fixture that mixes duplicate, self and invisible mentions.
+Risk if wrong: A mention notification would reveal private-channel activity to someone outside the channel.
+
+## Post-commit publishing
+Where to look: `src/services/messageService.ts:242-248` — the realtime publish happens after `db.$transaction` resolves.
+Also see: `tests/message-post-runtime.test.mjs:50-53`, where an audit failure prevents the publish.
+Risk if wrong: Clients would hear about messages that were rolled back.
